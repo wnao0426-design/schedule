@@ -11,11 +11,11 @@
 :root{
   color-scheme:light dark;
   --bg:#f6f7f6; --panel:#fff; --ink:#1d2321; --sub:#66706c; --line:#dfe4e1; --soft:#edf0ee;
-  --sat:#2563b8; --sun:#c43d3d; --tint:17%; --hour:52px;
+  --sat:#2563b8; --sun:#c43d3d; --tint:17%; --hour:52px; --night:#eef0ef; --mark:#8f9b96;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#141817; --panel:#1c2120; --ink:#e9eeeb; --sub:#9ba6a1; --line:#323a37; --soft:#272e2b;
-  --sat:#82b1f5; --sun:#f08d8d; --tint:32%;
+  --sat:#82b1f5; --sun:#f08d8d; --tint:32%; --night:#131716; --mark:#74807b;
 }}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -58,7 +58,13 @@ main{flex:1;min-height:0;overflow:auto;background:var(--panel);border-top:1px so
 .hours div{height:var(--hour);transform:translateY(-8px)}
 .hours div:first-child{visibility:hidden}
 .col{position:relative;height:calc(var(--hour)*24);border-left:1px solid var(--line);cursor:pointer;
-  background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px var(--hour))}
+  background: /* 上から順に: 12時と18時の濃い線、1時間ごとの線、夜（0-7時と22-24時）のグレー */
+    linear-gradient(var(--mark),var(--mark)) 0 calc(var(--hour)*12)/100% 2px no-repeat,
+    linear-gradient(var(--mark),var(--mark)) 0 calc(var(--hour)*18)/100% 2px no-repeat,
+    repeating-linear-gradient(var(--line) 0 1px,transparent 1px var(--hour)),
+    linear-gradient(var(--night),var(--night)) 0 0/100% calc(var(--hour)*7) no-repeat,
+    linear-gradient(var(--night),var(--night)) 0 calc(var(--hour)*22)/100% calc(var(--hour)*2) no-repeat}
+.hours div:nth-child(13),.hours div:nth-child(19){color:var(--ink);font-weight:700}
 .nowline{position:absolute;left:0;right:0;height:2px;background:var(--sun);z-index:3;pointer-events:none}
 
 .ev{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;width:100%;text-align:left;overflow:hidden;border-radius:4px;font-size:12px;line-height:1.3;
