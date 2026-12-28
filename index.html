@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>家族の予定</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f6f7f6; --panel:#fff; --ink:#1d2321; --sub:#66706c; --line:#dfe4e1; --soft:#edf0ee;
+  --sat:#2563b8; --sun:#c43d3d; --tint:17%; --hour:52px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141817; --panel:#1c2120; --ink:#e9eeeb; --sub:#9ba6a1; --line:#323a37; --soft:#272e2b;
+  --sat:#82b1f5; --sun:#f08d8d; --tint:32%;
+}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
+  font:15px/1.5 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px 8px}
+h1{font-size:20px;line-height:1.3;margin:0;font-weight:700;white-space:nowrap}
+.nav{display:flex;gap:4px;align-items:center}
+.nav button{height:38px;min-width:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.nav .today{padding:0 12px}
+.views{display:flex;margin-left:auto;background:var(--soft);border-radius:9px;padding:3px}
+.views button{height:34px;min-width:46px;border-radius:7px;color:var(--sub)}
+.views button[aria-pressed=true]{background:var(--panel);color:var(--ink);font-weight:700}
+.people{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 14px 10px}
+.person{--c:gray;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 9px;border-radius:17px;
+  border:1px solid var(--line);background:var(--panel);white-space:nowrap;flex:none}
+.person::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--c)}
+.person[aria-pressed=true]::before{background:var(--c)}
+.person[aria-pressed=false]{color:var(--sub);background:transparent}
+.notice{margin:0 14px 8px;font-size:13px;color:var(--sub)}
+
+main{flex:1;min-height:0;overflow:auto;background:var(--panel);border-top:1px solid var(--line);overscroll-behavior:contain}
+.head{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:40px repeat(var(--n),minmax(0,1fr))}
+.dayname{padding:6px 2px;text-align:center;font-size:13px;line-height:1.25;width:100%}
+.dayname b{display:inline-block;font-size:17px;min-width:30px;line-height:30px;border-radius:15px}
+.dayname.now b{background:var(--ink);color:var(--panel)}
+.dayname i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.sat{color:var(--sat)} .sun{color:var(--sun)}
+.dayname.now.sat b,.dayname.now.sun b{color:var(--panel)}
+.allday{min-height:26px;padding:0 1px 4px;border-left:1px solid var(--line)}
+.lab{font-size:11px;color:var(--sub);text-align:right;padding-right:5px}
+.body{position:relative;margin-bottom:84px}
+.hours div{height:var(--hour);transform:translateY(-8px)}
+.hours div:first-child{visibility:hidden}
+.col{position:relative;height:calc(var(--hour)*24);border-left:1px solid var(--line);cursor:pointer;
+  background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px var(--hour))}
+.nowline{position:absolute;left:0;right:0;height:2px;background:var(--sun);z-index:3;pointer-events:none}
+
+.ev{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;width:100%;text-align:left;overflow:hidden;border-radius:4px;font-size:12px;line-height:1.3;
+  padding:2px 3px 2px 7px;position:relative;background:color-mix(in srgb,var(--c) var(--tint),var(--panel))}
+.ev::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--bar)}
+.ev small{white-space:nowrap;color:var(--sub);font-size:11px}
+.ev .lock{width:10px;height:10px;margin-right:2px;vertical-align:-1px}
+.col .ev{position:absolute;z-index:2;border:1px solid var(--panel);word-break:break-all}
+.allday .ev,.cell .ev{margin-top:2px;white-space:nowrap}
+
+.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-height:100%;grid-template-rows:auto;grid-auto-rows:minmax(84px,1fr)}
+.month>.wd{text-align:center;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)}
+.cell{border-bottom:1px solid var(--line);border-left:1px solid var(--line);padding:3px 2px;min-width:0;cursor:pointer}
+.cell:nth-child(7n+1){border-left:0}
+.cell.out{background:var(--bg)} .cell.out>*{opacity:.55}
+.num{min-width:26px;height:26px;border-radius:13px;font-size:14px}
+.num.now{background:var(--ink);color:var(--panel);font-weight:700}
+.dots{display:flex;flex-wrap:wrap;gap:3px;padding:5px 4px 0;align-items:center}
+.dots i{width:7px;height:7px;border-radius:50%}
+
+.add{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:10;height:54px;padding:0 22px;border-radius:27px;
+  background:var(--ink);color:var(--panel);font-weight:700;font-size:16px;box-shadow:0 3px 12px #0004}
+dialog{border:0;border-radius:14px;padding:0;width:min(480px,100vw);max-width:none;background:var(--panel);color:var(--ink);max-height:94dvh}
+dialog::backdrop{background:#0007}
+form{padding:18px;display:grid;gap:14px}
+input[type=text],input[type=date],input[type=time],textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;
+  background:var(--bg);padding:10px;font-size:16px}
+#title{font-size:18px;padding:12px}
+label.f,fieldset{display:grid;gap:4px;font-size:13px;color:var(--sub);border:0;padding:0;margin:0;min-width:0}
+label.f input,label.f textarea{color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hint{font-size:13px;color:var(--sub);margin:-8px 0 0}
+.pick{display:flex;flex-wrap:wrap;gap:6px}
+.pick .person{color:var(--ink)}
+.pick .person[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) var(--tint),var(--panel))}
+.checks{display:grid;gap:2px}
+.checks label{display:flex;align-items:center;gap:10px;min-height:38px}
+.checks input{width:20px;height:20px;accent-color:var(--ink);flex:none}
+.acts{display:flex;gap:10px;align-items:center}
+.acts button{height:46px;padding:0 16px;border-radius:9px}
+.acts .save{margin-left:auto;background:var(--ink);color:var(--panel);font-weight:700;padding:0 28px}
+.acts .del{color:var(--sun);border:1px solid var(--line)}
+.err{color:var(--sun);margin:0}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--ink);color:var(--panel);
+  padding:10px 16px;border-radius:9px;z-index:20;max-width:90vw}
+@media (max-width:600px){
+  h1{font-size:18px} header{padding:10px 10px 8px} .people{padding-inline:10px} .notice{margin-inline:10px}
+  .row{grid-template-columns:30px repeat(var(--n),minmax(0,1fr))}
+  .col .ev small{display:none} .ev{font-size:11px;padding-left:6px;padding-right:1px}
+  .dayname{font-size:12px}
+  dialog{margin:auto 0 0;border-radius:14px 14px 0 0}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="period"></h1>
+  <div class="nav">
+    <button id="prev" aria-label="前へ">‹</button>
+    <button id="today" class="today">今日</button>
+    <button id="next" aria-label="次へ">›</button>
+  </div>
+  <div class="views" id="views">
+    <button data-v="day">日</button><button data-v="week">週</button><button data-v="month">月</button>
+  </div>
+</header>
+<div class="people" id="people" aria-label="表示する人"></div>
+<p class="notice" id="demo" hidden>お試しモードです。予定はこのブラウザの中だけに保存されます。</p>
+<main id="main"></main>
+<button class="add" id="add">＋ 予定</button>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<dialog id="dlg" aria-label="予定の登録">
+  <form id="form" novalidate>
+    <input type="text" id="title" maxlength="200" autocomplete="off" aria-label="予定" placeholder="例：明日15時 歯医者">
+    <p class="hint" id="hint">日にちと時間も一緒に書くと、下に自動で入ります。</p>
+    <div class="two">
+      <label class="f">日にち<input type="date" id="date"></label>
+      <label class="f" id="endDateBox">終わりの日<input type="date" id="endDate"></label>
+    </div>
+    <div class="checks"><label><input type="checkbox" id="allDay">終日</label></div>
+    <div class="two" id="times">
+      <label class="f">開始<input type="time" id="start" step="300"></label>
+      <label class="f">終了<input type="time" id="end" step="300"></label>
+    </div>
+    <fieldset id="whoBox"><span>だれの予定</span><div class="pick" id="who"></div></fieldset>
+    <div class="checks">
+      <label><input type="checkbox" id="major">月の表示にも出す（主な予定）</label>
+      <label id="privateBox"><input type="checkbox" id="private">自分だけに見せる</label>
+    </div>
+    <label class="f">メモ<textarea id="memo" rows="2" maxlength="2000"></textarea></label>
+    <p class="err" id="err" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="del" id="del">削除</button>
+      <button type="button" id="cancel">閉じる</button>
+      <button type="submit" class="save">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+var BOOT = "__BOOT__"; // Apps Script側（コード.gs）が、開いた人の情報と予定に置き換えます
+
+var $ = function(id){ return document.getElementById(id); };
+var WD = '日月火水木金土', GAS = typeof BOOT !== 'string'; // GAS: Apps Scriptから直接開いたとき
+var store = {
+  get: function(k, d){ try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
+  set: function(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+
+// GitHubに置いたとき: 個人用リンクの # より後ろ（a=保存先 k=合言葉）を使う。この部分はGitHubには送られない
+var LINK = (function(){
+  var q = new URLSearchParams(location.hash.slice(1)), a = q.get('a'), k = q.get('k');
+  if (a && k && /^[\w-]+$/.test(a)) {
+    var old = store.get('link', null);
+    if (!old || old.a !== a || old.k !== k) store.set('cache', null); // 別の人のリンクなら前の控えを消す
+    store.set('link', { a: a, k: k });
+    return { a: a, k: k };
+  }
+  return store.get('link', null);
+})();
+var DEMO = !GAS && !LINK && location.protocol !== 'https:';
+
+/* ---------- 日付の計算 ---------- */
+function p2(n){ return (n < 10 ? '0' : '') + n; }
+function ds(d){ return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate()); }
+function dt(s){ return new Date(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10)); }
+function addDays(s, n){ var d = dt(s); d.setDate(d.getDate()+n); return ds(d); }
+function monday(s){ return addDays(s, -((dt(s).getDay()+6)%7)); }
+function mins(t){ return +t.slice(0,2)*60 + +t.slice(3,5); }
+function hm(m){ return p2(Math.floor(m/60)%24) + ':' + p2(m%60); }
+function today(){ return ds(new Date()); }
+function wdClass(s){ var w = dt(s).getDay(); return w === 0 ? ' sun' : w === 6 ? ' sat' : ''; }
+
+/* ---------- 「明日15時 歯医者」を読み取る ---------- */
+function parseQuick(raw, base){
+  var s = raw.normalize('NFKC').replace(/[〜~−–—]/g, '-'), out = {};
+  function take(re, fn){
+    var m = s.match(re);
+    if (!m || fn(m) === false) return false;
+    s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
+    return true;
+  }
+  function md(mo, d){
+    var y = +base.slice(0,4), x = new Date(y, mo-1, d);
+    if (x.getMonth() !== mo-1 || x.getDate() !== d) return false;
+    if (ds(x) < addDays(base, -60)) x = new Date(y+1, mo-1, d);
+    out.date = ds(x);
+  }
+  var tail = '(?:\\([月火水木金土日]\\))?(?:に|の|は)?';
+  take(new RegExp('(\\d{1,2})/(\\d{1,2})(?!\\d)' + tail), function(m){ return md(+m[1], +m[2]); }) ||
+  take(new RegExp('(\\d{1,2})月(\\d{1,2})日' + tail), function(m){ return md(+m[1], +m[2]); }) ||
+  take(/(明後日|あさって|明日|あした|今日|きょう)(?:に|の|は)?/, function(m){
+    out.date = addDays(base, /後|さ/.test(m[1]) ? 2 : /明|あ/.test(m[1]) ? 1 : 0);
+  }) ||
+  take(/(再来週|来週|今週)の?([月火水木金土日])(?:曜日?)?(?:に|の|は)?(?=[\s\d午朝夜夕]|$)/, function(m){
+    out.date = addDays(monday(base), {'今週':0,'来週':7,'再来週':14}[m[1]] + '月火水木金土日'.indexOf(m[2]));
+  }) ||
+  take(/([月火水木金土日])曜日?(?:に|の|は)?/, function(m){
+    out.date = addDays(base, (WD.indexOf(m[1]) - dt(base).getDay() + 7) % 7);
+  });
+
+  var T = '(午前|午後|朝|夜|夕方)?の?(\\d{1,2})(?::(\\d{2})|時(?!間)(?:(\\d{1,2})分|(半))?)';
+  function toMin(ap, h, a, b, half){
+    h = +h; var m = +(a || b || (half ? 30 : 0));
+    if (/午後|夜|夕方/.test(ap || '') && h < 12) h += 12;
+    return h > 24 || m > 59 ? null : h*60 + m;
+  }
+  take(new RegExp(T + '\\s*(?:-|から)\\s*' + T + '(?:まで)?(?:に|の|は)?'), function(m){
+    var a = toMin(m[1],m[2],m[3],m[4],m[5]), b = toMin(m[6] || m[1],m[7],m[8],m[9],m[10]);
+    if (a === null || b === null || a > 1439) return false;
+    out.start = hm(a); out.end = hm(b);
+  }) || take(new RegExp(T + '(?:から|に|の|は|-)?'), function(m){
+    var a = toMin(m[1],m[2],m[3],m[4],m[5]);
+    if (a === null || a > 1439) return false;
+    out.start = hm(a);
+    var len = 60;
+    take(/(\d{1,2})時間(半)?/, function(x){ len = +x[1]*60 + (x[2] ? 30 : 0); });
+    out.end = hm(a + Math.min(len, 1439));
+  });
+  if (take(/終日/, function(){})) out.allDay = true;
+  out.title = s.replace(/\s+/g, ' ').trim();
+  return out;
+}
+
+/* ---------- データ ---------- */
+var S = { view: store.get('view', 'week'), cur: today(), off: {}, me: '', members: [], events: [] };
+var pending = 0;
+
+function setData(d){
+  S.me = d.me; S.members = d.members; S.events = d.events;
+  if (LINK && !GAS) store.set('cache', { me: d.me, members: d.members, events: d.events }); // 次に開いたとき、すぐ表示するため
+}
+function person(id){ return S.members.filter(function(m){ return m.id === id; })[0] || {name:'', color:'#888'}; }
+
+function call(action, payload){
+  if (DEMO) { store.set('events', S.events); return Promise.resolve(null); }
+  if (!GAS) {
+    var stop = new AbortController(), timer = setTimeout(function(){ stop.abort(); }, 40000);
+    return fetch('https://script.google.com/macros/s/' + LINK.a + '/exec', {
+      method: 'POST', credentials: 'omit', signal: stop.signal,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // これ以外の形式だとApps Scriptが受け取れない
+      body: JSON.stringify({ key: LINK.k, action: action, payload: JSON.stringify(payload || null) })
+    }).then(function(r){ return r.json(); }).then(function(d){
+      clearTimeout(timer);
+      if (d.error) throw new Error(d.error);
+      return d;
+    }, function(){ clearTimeout(timer); throw new Error('つながりませんでした'); });
+  }
+  return new Promise(function(ok, ng){
+    google.script.run.withSuccessHandler(function(r){ ok(JSON.parse(r)); }).withFailureHandler(ng)
+      .api(BOOT.key, action, JSON.stringify(payload || null));
+  });
+}
+function sync(action, payload){
+  pending++;
+  return call(action, payload).then(function(d){
+    pending--;
+    if (d && !pending) { setData(d); render(); } // 別の保存が途中なら、古い一覧で上書きしない
+    if (d && d.warning) toast(d.warning);
+  }, function(e){ pending--; throw e; });
+}
+function refresh(){
+  if (DEMO || !S.members.length || pending || $('dlg').open || document.hidden) return;
+  sync('list').catch(function(){});
+}
+var toastTimer;
+function toast(msg){
+  $('toast').textContent = msg; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ $('toast').hidden = true; }, 5000);
+}
+
+/* ---------- 表示 ---------- */
+function el(tag, cls, text){
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function shown(){ return S.events.filter(function(e){ return e.members.some(function(m){ return !S.off[m]; }); }); }
+function on(e, d){ // その日にかかるか（深夜0時ちょうどに終わる予定は翌日に出さない）
+  if (e.start.slice(0,10) > d) return false;
+  return e.allDay ? e.end >= d : e.end > d + 'T00:00';
+}
+function byTime(a, b){ return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }
+
+function evButton(e, colors, withTime){
+  var b = el('button', 'ev'), name = el('span'), n = colors.length;
+  b.type = 'button';
+  b.style.setProperty('--c', colors[0]);
+  b.style.setProperty('--bar', n === 1 ? colors[0] : 'linear-gradient(' + colors.map(function(c, i){
+    return c + ' ' + (i*100/n) + '% ' + ((i+1)*100/n) + '%'; }).join(',') + ')');
+  if (e.private) name.insertAdjacentHTML('beforeend',
+    '<svg class="lock" viewBox="0 0 10 10" role="img" aria-label="自分だけ"><path d="M3 4.5V3a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1.5" y="4.5" width="7" height="5" rx="1" fill="currentColor"/></svg>');
+  name.append(e.title); b.append(name);
+  var time = e.allDay ? '終日' : e.start.slice(11) + '–' + e.end.slice(11);
+  if (withTime) b.appendChild(el('small', '', time));
+  b.title = time + ' ' + e.title + '（' + e.members.map(function(m){ return person(m).name; }).join('・') + '）';
+  b.onclick = function(x){ x.stopPropagation(); openForm(e); };
+  return b;
+}
+function colorsOf(e){ return e.members.map(function(m){ return person(m).color; }); }
+
+// 重なる予定を横に並べる
+function place(list){
+  var out = [], group = [], lanes = [], until = -1;
+  function flush(){ group.forEach(function(g){ g.n = lanes.length; out.push(g); }); group = []; lanes = []; }
+  list.sort(function(a, b){ return a.a - b.a || b.b - a.b; }).forEach(function(g){
+    if (g.a >= until) { flush(); until = -1; }
+    var i = 0; while (i < lanes.length && lanes[i] > g.a) i++;
+    lanes[i] = g.b; g.i = i; group.push(g); until = Math.max(until, g.b);
+  });
+  flush();
+  return out;
+}
+
+function timetable(cols){ // cols: [{date, member?, head}]
+  var root = $('main'), old = root.querySelector('.body') ? root.scrollTop : null;
+  root.textContent = '';
+  var head = el('div', 'head'), r1 = el('div', 'row'), r2 = el('div', 'row'), body = el('div', 'row body');
+  [r1, r2, body].forEach(function(r){ r.style.setProperty('--n', cols.length); });
+  r1.appendChild(el('div')); r2.appendChild(el('div', 'lab', '終日'));
+  var hours = el('div', 'hours');
+  for (var h = 0; h < 24; h++) hours.appendChild(el('div', 'lab', h));
+  body.appendChild(hours);
+  var H = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour'));
+
+  cols.forEach(function(c){
+    r1.appendChild(c.head);
+    var evs = shown().filter(function(e){ return on(e, c.date) && (!c.member || e.members.indexOf(c.member) >= 0); });
+    var colors = function(e){ return c.member ? [person(c.member).color] : colorsOf(e); };
+    var ad = el('div', 'allday'); r2.appendChild(ad);
+    evs.filter(function(e){ return e.allDay; }).sort(byTime).forEach(function(e){ ad.appendChild(evButton(e, colors(e))); });
+
+    var col = el('div', 'col'); body.appendChild(col);
+    col.onclick = function(x){
+      var m = Math.floor((x.clientY - col.getBoundingClientRect().top) / H * 2) * 30;
+      m = Math.max(0, Math.min(1410, m));
+      openForm(null, { date: c.date, start: hm(m), end: hm(m + 60), member: c.member });
+    };
+    place(evs.filter(function(e){ return !e.allDay; }).map(function(e){
+      var a = e.start.slice(0,10) < c.date ? 0 : mins(e.start.slice(11));
+      var b = e.end.slice(0,10) > c.date ? 1440 : mins(e.end.slice(11));
+      return { e: e, a: a, b: Math.max(b, a + 25) };
+    })).forEach(function(g){
+      var b = evButton(g.e, colors(g.e), g.b - g.a >= 45);
+      b.style.cssText += ';top:' + g.a/60*H + 'px;height:' + (g.b-g.a)/60*H + 'px;left:' + g.i*100/g.n + '%;width:' + 100/g.n + '%';
+      col.appendChild(b);
+    });
+    if (c.date === today()) {
+      var line = el('div', 'nowline'), n = new Date();
+      line.style.top = (n.getHours()*60 + n.getMinutes())/60*H + 'px'; col.appendChild(line);
+    }
+  });
+  head.append(r1, r2); root.append(head, body);
+  root.scrollTop = old === null ? 7*H : old;
+}
+
+function renderDay(){
+  $('period').textContent = +S.cur.slice(5,7) + '月' + +S.cur.slice(8) + '日（' + WD[dt(S.cur).getDay()] + '）';
+  var list = S.members.filter(function(m){ return !S.off[m.id]; });
+  timetable(list.map(function(m){
+    var h = el('div', 'dayname'), i = el('i'); i.style.background = m.color; h.append(i, m.name);
+    return { date: S.cur, member: m.id, head: h };
+  }));
+}
+function renderWeek(){
+  var a = monday(S.cur), b = addDays(a, 6), cols = [];
+  $('period').textContent = a.slice(0,4) + '年 ' + +a.slice(5,7) + '/' + +a.slice(8) + '–' + +b.slice(5,7) + '/' + +b.slice(8);
+  for (var i = 0; i < 7; i++) (function(d){
+    var h = el('button', 'dayname' + wdClass(d) + (d === today() ? ' now' : ''));
+    h.append(WD[dt(d).getDay()], el('br'), el('b', '', +d.slice(8)));
+    h.setAttribute('aria-label', +d.slice(5,7) + '月' + +d.slice(8) + '日を開く');
+    h.onclick = function(){ go('day', d); };
+    cols.push({ date: d, head: h });
+  })(addDays(a, i));
+  timetable(cols);
+}
+function renderMonth(){
+  var ym = S.cur.slice(0,7), d = monday(ym + '-01'), box = el('div', 'month'), evs = shown().sort(byTime);
+  $('period').textContent = ym.slice(0,4) + '年' + +ym.slice(5) + '月';
+  '月火水木金土日'.split('').forEach(function(w, i){ box.appendChild(el('div', 'wd' + (i === 5 ? ' sat' : i === 6 ? ' sun' : ''), w)); });
+  do {
+    for (var i = 0; i < 7; i++, d = addDays(d, 1)) (function(d){
+      var c = el('div', 'cell' + (d.slice(0,7) !== ym ? ' out' : ''));
+      var num = el('button', 'num' + wdClass(d) + (d === today() ? ' now' : ''), +d.slice(8));
+      num.setAttribute('aria-label', +d.slice(5,7) + '月' + +d.slice(8) + '日を開く');
+      c.onclick = function(){ go('day', d); };
+      c.appendChild(num);
+      var dots = el('div', 'dots');
+      evs.forEach(function(e){
+        if (!on(e, d)) return;
+        if (e.major) c.appendChild(evButton(e, colorsOf(e)));
+        else { var t = el('i'); t.style.background = person(e.members[0]).color; t.title = e.title; dots.appendChild(t); }
+      });
+      if (dots.children.length) c.appendChild(dots);
+      box.appendChild(c);
+    })(d);
+  } while (d.slice(0,7) === ym);
+  $('main').replaceChildren(box);
+}
+function render(){
+  document.querySelectorAll('#views button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.v === S.view); });
+  $('people').replaceChildren.apply($('people'), S.members.map(function(m){
+    var b = el('button', 'person', m.name);
+    b.style.setProperty('--c', m.color); b.setAttribute('aria-pressed', !S.off[m.id]);
+    b.onclick = function(){
+      S.off[m.id] = !S.off[m.id];
+      if (S.members.every(function(x){ return S.off[x.id]; })) S.off = {}; // 全員オフなら全員に戻す
+      render();
+    };
+    return b;
+  }));
+  ({ day: renderDay, week: renderWeek, month: renderMonth })[S.view]();
+}
+function go(view, date){
+  if (view !== S.view) $('main').textContent = '';
+  S.view = view; S.cur = date; store.set('view', view); render();
+}
+function move(n){
+  if (S.view === 'month') { var d = dt(S.cur.slice(0,7) + '-01'); d.setMonth(d.getMonth()+n); S.cur = ds(d); }
+  else S.cur = addDays(S.cur, S.view === 'week' ? n*7 : n);
+  render();
+}
+
+/* ---------- 登録 ---------- */
+var F = null;
+function openForm(ev, preset){
+  preset = preset || {};
+  F = { ev: ev, who: ev ? ev.members.slice() : [preset.member || S.me],
+        dateTouched: !!ev, timeTouched: !!ev, majorTouched: !!ev, armed: false };
+  $('title').value = ev ? ev.title : '';
+  $('hint').hidden = !!ev;
+  $('date').value = ev ? ev.start.slice(0,10) : preset.date || (S.view === 'day' ? S.cur : today());
+  $('endDate').value = ev ? ev.end.slice(0,10) : $('date').value;
+  $('allDay').checked = ev ? ev.allDay : !preset.start;
+  $('start').value = ev && !ev.allDay ? ev.start.slice(11) : preset.start || '09:00';
+  $('end').value = ev && !ev.allDay ? ev.end.slice(11) : preset.end || '10:00';
+  $('major').checked = ev ? ev.major : $('allDay').checked;
+  $('private').checked = !!(ev && ev.private);
+  $('memo').value = ev ? ev.memo : '';
+  $('privateBox').hidden = !!(ev && ev.creator !== S.me);
+  $('del').hidden = !ev; $('del').textContent = '削除'; $('err').hidden = true;
+  drawForm();
+  $('dlg').showModal();
+  if (!ev) $('title').focus(); else $('cancel').focus();
+}
+function drawForm(){
+  var all = $('allDay').checked;
+  $('times').hidden = all; $('endDateBox').hidden = !all; $('whoBox').hidden = $('private').checked;
+  $('who').replaceChildren.apply($('who'), S.members.map(function(m){
+    var b = el('button', 'person', m.name), i = F.who.indexOf(m.id);
+    b.type = 'button'; b.style.setProperty('--c', m.color); b.setAttribute('aria-pressed', i >= 0);
+    b.onclick = function(){ if (i >= 0) F.who.splice(i, 1); else F.who.push(m.id); drawForm(); };
+    return b;
+  }));
+}
+function setDate(v){
+  if (!v) return;
+  var len = $('endDate').value && F.lastDate ? Math.round((dt($('endDate').value) - dt(F.lastDate)) / 864e5) : 0;
+  $('date').value = v; $('endDate').value = addDays(v, Math.max(0, len));
+}
+$('date').addEventListener('focus', function(){ F.lastDate = this.value; });
+$('date').addEventListener('change', function(){ F.dateTouched = true; setDate(this.value); F.lastDate = this.value; });
+$('endDate').addEventListener('change', function(){ F.dateTouched = true; });
+$('start').addEventListener('change', function(){
+  F.timeTouched = true; if (this.value) $('end').value = hm(mins(this.value) + 60);
+});
+$('end').addEventListener('change', function(){ F.timeTouched = true; });
+$('major').addEventListener('change', function(){ F.majorTouched = true; });
+$('private').addEventListener('change', drawForm);
+function autoMajor(){ if (!F.majorTouched) $('major').checked = $('allDay').checked; }
+$('allDay').addEventListener('change', function(){ F.timeTouched = true; autoMajor(); drawForm(); });
+$('title').addEventListener('input', function(){
+  if (F.ev) return;
+  var q = parseQuick(this.value, today());
+  if (q.date && !F.dateTouched) { $('date').value = $('endDate').value = q.date; }
+  if (!F.timeTouched) {
+    if (q.start) { $('allDay').checked = false; $('start').value = q.start; $('end').value = q.end; }
+    else if (q.allDay) $('allDay').checked = true;
+  }
+  autoMajor(); drawForm();
+});
+function fail(msg){ $('err').textContent = msg; $('err').hidden = false; }
+
+$('form').addEventListener('submit', function(x){
+  x.preventDefault();
+  var ev = F.ev, raw = $('title').value.trim();
+  var title = ev ? raw : parseQuick(raw, today()).title;
+  var date = $('date').value, all = $('allDay').checked, start = $('start').value, end = $('end').value;
+  if (!title) return fail('予定の名前を入れてください。');
+  if (!date) return fail('日にちを入れてください。');
+  if (all && $('endDate').value < date) return fail('終わりの日が、始まりの日より前になっています。');
+  if (!all && (!start || !end)) return fail('開始と終了の時間を入れてください。');
+  var priv = $('private').checked;
+  if (!priv && !F.who.length) return fail('だれの予定かを選んでください。');
+  var order = S.members.map(function(m){ return m.id; });
+  var e = {
+    id: ev ? ev.id : 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+    title: title, allDay: all,
+    start: all ? date : date + 'T' + start,
+    end: all ? $('endDate').value : (end > start ? date : addDays(date, 1)) + 'T' + end, // 終了が早ければ翌日まで
+    members: priv ? [S.me] : F.who.slice().sort(function(a, b){ return order.indexOf(a) - order.indexOf(b); }),
+    private: priv, major: $('major').checked, memo: $('memo').value.trim(), creator: ev ? ev.creator : S.me
+  };
+  commit('save', e, S.events.filter(function(o){ return o.id !== e.id; }).concat(e), ev ? '変更しました' : '登録しました');
+  if (!ev) go(S.view, date);
+});
+$('del').onclick = function(){
+  if (!F.armed) { F.armed = true; this.textContent = '本当に削除する'; return; }
+  var id = F.ev.id;
+  commit('remove', { id: id }, S.events.filter(function(o){ return o.id !== id; }), '削除しました');
+};
+// 先に画面へ反映し、裏で保存する。失敗したらその予定だけ元に戻す
+function commit(action, payload, next, msg){
+  var before = S.events.filter(function(o){ return o.id === payload.id; });
+  S.events = next; $('dlg').close(); render(); toast(msg);
+  sync(action, payload).catch(function(e){
+    S.events = S.events.filter(function(o){ return o.id !== payload.id; }).concat(before); render();
+    toast('保存できませんでした。通信を確認して、もう一度登録してください。（' + (e && e.message || e) + '）');
+  });
+}
+
+/* ---------- 起動 ---------- */
+$('add').onclick = function(){ openForm(null); };
+$('cancel').onclick = function(){ $('dlg').close(); };
+$('prev').onclick = function(){ move(-1); };
+$('next').onclick = function(){ move(1); };
+$('today').onclick = function(){ go(S.view, today()); };
+$('views').onclick = function(x){ var v = x.target.dataset.v; if (v) go(v, S.cur); };
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 5*60*1000);
+
+if (DEMO) {
+  $('demo').hidden = false;
+  setData({ me: 'm1', events: store.get('events', []), members: [
+    { id:'m1', name:'私', color:'#2e9e5b' }, { id:'m2', name:'妻', color:'#ee8a1d' }, { id:'m3', name:'長女', color:'#8a5cd1' },
+    { id:'m4', name:'長男', color:'#2f7fe0' }, { id:'m5', name:'次女', color:'#e85c9a' } ] });
+render();
+} else if (GAS) {
+  setData(BOOT.data); render();
+} else if (!LINK) {
+  $('add').hidden = true; $('demo').hidden = false;
+  $('demo').textContent = '自分用の個人用リンクから開いてください。';
+} else {
+  var cache = store.get('cache', null);
+  if (cache) { setData(cache); render(); }
+  else { $('add').hidden = true; $('demo').hidden = false; $('demo').textContent = '予定を読み込んでいます…'; }
+  sync('list').then(function(){ $('add').hidden = false; $('demo').hidden = true; }, function(e){
+    $('demo').hidden = false;
+    if (/合言葉/.test(e.message)) {
+      store.set('cache', null); S.members = []; S.events = []; $('main').textContent = ''; $('people').textContent = '';
+      $('add').hidden = true; $('demo').textContent = 'このリンクは使えません。新しい個人用リンクを開いてください。';
+    } else $('demo').textContent = '最新の予定を読み込めませんでした（' + e.message + '）。' + (cache ? '前回の内容を表示しています。' : '') + '通信を確認して、開き直してください。';
+  });
+}
+</script>
+</body>
+</html>
