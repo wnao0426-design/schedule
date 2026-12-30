@@ -7,6 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>家族の予定</title>
+<link rel="manifest" id="manifest" href="manifest.json">
+<script>if ('standalone' in navigator) document.getElementById('manifest').remove(); // iPhoneでは、専用リンクのままホーム画面に追加させる</script>
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <style>
