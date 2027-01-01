@@ -396,7 +396,12 @@ function parseQuick(raw, base){
 }
 
 /* ---------- データ ---------- */
-var S = { view: store.get('view', 'week'), cur: today(), family: false, off: {}, me: '', members: [], events: [] };
+var S = { view: store.get('view', 'week'), cur: today(), me: '', members: [], events: [] };
+// だれの予定を出すか（family: 家族を出すか、off: 隠す人）。日・週・月で別々に持ち、開いたときは日と月が家族、週が自分だけ
+var WHO = { day: { family: true, off: {} }, week: { family: false, off: {} }, month: { family: true, off: {} } };
+['family', 'off'].forEach(function(k){
+  Object.defineProperty(S, k, { get: function(){ return WHO[S.view][k]; }, set: function(v){ WHO[S.view][k] = v; } });
+});
 var pending = 0;
 
 function setData(d){
